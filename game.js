@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-// ربط الملفات الموجودة في مجلد models/ (مع مراعاة أن gclass.glb هو ملف المرسيدس)
+// إذا رفعتهم في الجذر مباشرة بدل مجلد models/، نحّي كلمة models/ من هنا
 const MODEL_PATHS = {
   doblo: './models/doblo.glb',
   mercedes: './models/gclass.glb',
-  leon: './models/leon.glb',
   arona: './models/gtd.glb',
   bmw: './models/bmw.glb'
 };
@@ -14,7 +13,6 @@ const CARS = [
   { id: 'doblo', name: 'Fiat Doblò (الجزائر)', tag: '1.6 HDi • نفعية وعائلية', maxSpeed: 175, accel: 34, handling: 0.85, roll: 0.09, color: 0xf8fafc, height: 1.85, width: 1.88, length: 4.4, type: 'van' },
   { id: 'mercedes', name: 'Mercedes (ملف gclass.glb)', tag: 'فخامة وسرعة فائقة', maxSpeed: 250, accel: 60, handling: 1.14, roll: 0.035, color: 0x94a3b8, height: 1.48, width: 1.85, length: 4.68, type: 'sedan' },
   { id: 'arona', name: 'SEAT / GTD (gtd.glb)', tag: 'ثبات واستجابة سريعة', maxSpeed: 225, accel: 50, handling: 1.08, roll: 0.045, color: 0x2563eb, height: 1.52, width: 1.80, length: 4.25, type: 'hatch' },
-  { id: 'leon', name: 'SEAT Leon (leon.glb)', tag: 'أداء رياضي', maxSpeed: 235, accel: 54, handling: 1.15, roll: 0.03, color: 0xdc2626, height: 1.44, width: 1.80, length: 4.35, type: 'hatch' },
   { id: 'bmw', name: 'BMW (bmw.glb)', tag: 'دفع خلفي • سرعة عالية', maxSpeed: 250, accel: 62, handling: 1.18, roll: 0.03, color: 0x1e3a8a, height: 1.43, width: 1.82, length: 4.65, type: 'sedan' }
 ];
 
@@ -261,7 +259,7 @@ function startGame() {
 
   const traffic = [];
   const lanes = [-5.5, -1.8, 1.8, 5.5];
-  const trafficPool = [CARS[0], CARS[1], CARS[2], CARS[4]];
+  const trafficPool = [CARS[0], CARS[1], CARS[2], CARS[3]];
   for (let i = 0; i < 8; i++) {
     const spec = trafficPool[i % trafficPool.length];
     const mesh = buildFallbackCar(spec);
