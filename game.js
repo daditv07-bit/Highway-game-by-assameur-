@@ -1,23 +1,24 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-// إذا رفعتهم في الجذر مباشرة بدل مجلد models/، نحّي كلمة models/ من هنا
+// الملفات راهي مباشرة في الجذر (Root) تاع المستودع (مش داخل models/)
 const MODEL_PATHS = {
-  doblo: './models/doblo.glb',
-  mercedes: './models/gclass.glb',
-  arona: './models/gtd.glb',
-  bmw: './models/bmw.glb'
+  doblo: './doblo.glb',
+  mercedes: './gclass.glb', // ملف المرسيدس اللي تسمّى gclass.glb بالغلط
+  arona: './gtd.glb',
+  bmw: './bmw.glb'
 };
 
 const CARS = [
   { id: 'doblo', name: 'Fiat Doblò (الجزائر)', tag: '1.6 HDi • نفعية وعائلية', maxSpeed: 175, accel: 34, handling: 0.85, roll: 0.09, color: 0xf8fafc, height: 1.85, width: 1.88, length: 4.4, type: 'van' },
-  { id: 'mercedes', name: 'Mercedes (ملف gclass.glb)', tag: 'فخامة وسرعة فائقة', maxSpeed: 250, accel: 60, handling: 1.14, roll: 0.035, color: 0x94a3b8, height: 1.48, width: 1.85, length: 4.68, type: 'sedan' },
+  { id: 'mercedes', name: 'Mercedes (gclass.glb)', tag: 'فخامة وسرعة فائقة', maxSpeed: 250, accel: 60, handling: 1.14, roll: 0.035, color: 0x94a3b8, height: 1.48, width: 1.85, length: 4.68, type: 'sedan' },
   { id: 'arona', name: 'SEAT / GTD (gtd.glb)', tag: 'ثبات واستجابة سريعة', maxSpeed: 225, accel: 50, handling: 1.08, roll: 0.045, color: 0x2563eb, height: 1.52, width: 1.80, length: 4.25, type: 'hatch' },
   { id: 'bmw', name: 'BMW (bmw.glb)', tag: 'دفع خلفي • سرعة عالية', maxSpeed: 250, accel: 62, handling: 1.18, roll: 0.03, color: 0x1e3a8a, height: 1.43, width: 1.82, length: 4.65, type: 'sedan' }
 ];
 
 let selectedCar = CARS[0];
 const gltfLoader = new GLTFLoader();
+const modelCache = new Map();
 
 class SoundManager {
   constructor() {
@@ -25,6 +26,7 @@ class SoundManager {
     this.engineOsc = null;
     this.engineGain = null;
     this.lastSpeechTime = 0;
+    this.bubbleTimer = null;
     this.arabicVoice = null;
     if ('speechSynthesis' in window) {
       window.speechSynthesis.onvoiceschanged = () => this.loadVoice();
@@ -33,7 +35,7 @@ class SoundManager {
   }
   loadVoice() {
     const voices = window.speechSynthesis.getVoices();
-    this.arabicVoice = voices.find(v => v.lang.includes('ar')) || null;
+    this.arabicVoice = voices.find(v => v.lang && v.lang.toLowerCase().includes('ar')) || null;
   }
   initAudio() {
     if (this.ctx) return;
@@ -96,10 +98,12 @@ class SoundManager {
   }
   speak(text) {
     const bubble = document.getElementById('voice-bubble');
-    bubble.textContent = text;
-    bubble.classList.add('show');
-    clearTimeout(this.bubbleTimer);
-    this.bubbleTimer = setTimeout(() => bubble.classList.remove('show'), 2800);
+    if (bubble) {
+      bubble.textContent = text;
+      bubble.classList.add('show');
+      clearTimeout(this.bubbleTimer);
+      this.bubbleTimer = setTimeout(() => bubble.classList.remove('show'), 2800);
+    }
 
     const now = Date.now();
     if (now - this.lastSpeechTime < 2200) return;
@@ -160,24 +164,46 @@ function buildFallbackCar(spec) {
   return group;
 }
 
+function normalizeModel(template, spec) {
+  const model = template.clone(true);
+  const box = new THREE.Box3().setFromObject(model);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  if (size.z > 0) {
+    model.scale.setScalar(spec.length / size.z);
+  }
+  const scaledBox = new THREE.Box3().setFromObject(model);
+  model.position.y -= scaledBox.min.y;
+  model.traverse((child) => {
+    if (child.isMesh) {
+      child.castShadow = false;
+      child.receiveShadow = false;
+    }
+  });
+  return model;
+}
+
 function loadCarModel(spec, onReady) {
   const path = MODEL_PATHS[spec.id];
   if (!path) return onReady(buildFallbackCar(spec));
 
+  if (modelCache.has(path)) {
+    const cached = modelCache.get(path);
+    if (cached === 'FAILED') return onReady(buildFallbackCar(spec));
+    return onReady(normalizeModel(cached, spec));
+  }
+
   gltfLoader.load(
     path,
     (gltf) => {
-      const model = gltf.scene;
-      const box = new THREE.Box3().setFromObject(model);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      if (size.z > 0) model.scale.setScalar(spec.length / size.z);
-      box.setFromObject(model);
-      model.position.y -= box.min.y;
-      onReady(model);
+      modelCache.set(path, gltf.scene);
+      onReady(normalizeModel(gltf.scene, spec));
     },
     undefined,
-    () => onReady(buildFallbackCar(spec))
+    () => {
+      modelCache.set(path, 'FAILED');
+      onReady(buildFallbackCar(spec));
+    }
   );
 }
 
@@ -213,7 +239,7 @@ function startGame() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   document.body.appendChild(renderer.domElement);
 
-  scene.add(new THREE.HemisphereLight(0xffedd5, 0x1e293b, 1.3));
+  scene.add(new THREE.HemisphereLight(0xffedd5, 0x1e293b, 1.35));
   const sunLight = new THREE.DirectionalLight(0xfb923c, 2.2);
   sunLight.position.set(-40, 55, -80);
   scene.add(sunLight);
@@ -262,17 +288,19 @@ function startGame() {
   const trafficPool = [CARS[0], CARS[1], CARS[2], CARS[3]];
   for (let i = 0; i < 8; i++) {
     const spec = trafficPool[i % trafficPool.length];
-    const mesh = buildFallbackCar(spec);
-    mesh.position.set(lanes[i % 4], 0, -45 - i * 52);
-    scene.add(mesh);
+    const holder = new THREE.Group();
+    holder.position.set(lanes[i % 4], 0, -45 - i * 52);
+    const fallback = buildFallbackCar(spec);
+    holder.add(fallback);
+    scene.add(holder);
+
+    const item = { mesh: holder, speed: 55 + (i % 3) * 18, warned: false };
+    traffic.push(item);
+
     loadCarModel(spec, (loaded) => {
-      loaded.position.copy(mesh.position);
-      scene.remove(mesh);
-      scene.add(loaded);
-      const item = traffic.find(t => t.mesh === mesh);
-      if (item) item.mesh = loaded;
+      holder.remove(fallback);
+      holder.add(loaded);
     });
-    traffic.push({ mesh, speed: 55 + (i % 3) * 18, warned: false });
   }
 
   const input = { left: false, right: false, gas: false, brake: false };
